@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: © 2026 Nfrastack <code@nfrastack.com>
+#
+# SPDX-License-Identifier: MIT
+
+[service]
+manifest_version = 1
+command = nfx
+args = @/container/state/nfx/argus-reload.args
+name = argus-config-reload
+after = 20-argus
+
+[restart]
+restarts = 0
+forever = true
+quiet_start = true
+fatal-exits =
+on-fatal-message = Argus config watcher stopped - check the container logs
+
+[log]
+type = console
+prefix = [config-reload]

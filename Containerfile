@@ -16,61 +16,62 @@ LABEL \
         org.opencontainers.image.vendor="Nfrastack <https://www.nfrastack.com>" \
         org.opencontainers.image.licenses="MIT"
 
-COPY CHANGELOG.md /usr/src/container/CHANGELOG.md
-COPY LICENSE /usr/src/container/LICENSE
-COPY README.md /usr/src/container/README.md
+COPY CHANGELOG.md LICENSE README.md build-rules /usr/src/container/
 
 ARG \
-    ARGUS_VERSION="0.39.0" \
-    ARGUS_REPO_URL="https://github.com/release-argus/Argus"
+    ARGUS_VERSION="0.43.6" \
+    ARGUS_REPO_URL="https://github.com/release-argus/Argus" \
+    GOLANG_VERSION \
+    GIT_SHA
 
 ENV \
-    ENABLE_NGINX=FALSE \
-    NGINX_SITE_ENABLED="argus" \
     IMAGE_NAME="nfrastack/argus" \
     IMAGE_REPO_URL="https://github.com/nfrastack/container-argus/"
 
 COPY build-assets /build-assets
 
 RUN echo "" && \
+    set -a && \
+    BUILD_ENV=" \
+                     ENABLE_NGINX=FALSE \
+                     NGINX_SITE_ENABLED="argus" \
+              " && \
     ARGUS_BUILD_DEPS_ALPINE=" \
                                     binutils \
                                     git \
                                     make \
-                                    nodejs \
-                                    npm \
-                                    yarn \
                                 " \
                                 && \
     ARGUS_RUN_DEPS_ALPINE=" \
                                 " \
                                 && \
-    source /container/base/functions/container/build && \
-    container_build_log image && \
-    create_user argus 10000 argus 10000 /dev/null && \
-    package update && \
-    package upgrade && \
-    package install \
+    \
+    nfx build log image && \
+    nfx user add --uid 10000 --gid 10000 --group argus --home /dev/null --shell /sbin/nologin argus && \
+    nfx package update && \
+    nfx package upgrade && \
+    nfx package install \
                     ARGUS_BUILD_DEPS \
                     ARGUS_RUN_DEPS \
                     && \
-    package build go buildtime && \
-    package build yq && \
-    \
-    clone_git_repo "${ARGUS_REPO_URL}" "${ARGUS_VERSION}" && \
-    build_assets src "${GIT_REPO_SRC_ARGUS}" && \
-    build_assets scripts && \
+    nfx package build go ${GOLANG_VERSION} buildtime && \
+    nfx package build node nodepkg buildtime && \
+    eval "$(nfx build repo clone "${ARGUS_REPO_URL}" "${ARGUS_VERSION}")" && \
+    cd "${GIT_REPO_SRC}" && \
+    nfx build assets src /build-assets/src "${GIT_REPO_SRC}" || true && \
+    nfx build assets scripts /build-assets/scripts || true && \
     make build && \
     strip argus && \
     cp -R argus /usr/local/sbin && \
     mkdir -p /container/data/argus && \
     cp -R config.yml.example /container/data/argus && \
     chown -R argus:argus /container/data/argus && \
-    container_build_log add "Release Argus" "${ARGUS_VERSION}" "${ARGUS_REPO_URL}" && \
-    package remove \
+    nfx build log add "Release Argus" "${ARGUS_VERSION}" "${ARGUS_REPO_URL}" && \
+    nfx package remove \
                     ARGUS_BUILD_DEPS \
                     && \
-    build_assets clean && \
-    package cleanup
+    nfx package cleanup && \
+    nfx build sbom snapshot
 
 COPY rootfs /
+

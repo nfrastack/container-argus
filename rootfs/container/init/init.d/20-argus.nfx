@@ -1,0 +1,167 @@
+# SPDX-FileCopyrightText: © 2026 Nfrastack <code@nfrastack.com>
+#
+# SPDX-License-Identifier: MIT
+
+[init]
+name = 20-argus
+manifest_version = 1
+run = sequential
+
+[step.configure_nginx_images]
+[if:ENABLE_NGINX!=false]
+op = render_template
+src = /container/data/nginx/sites.available/argus/templates/01-images.template
+dest = ${NGINX_CONFIG_PATH%/}/sites.enabled/argus/location/01-images.conf
+vars = NGINX_WEBROOT
+on-fail = warn
+
+[step.bootstrap_filesystem_reload_args]
+op = write_file
+file = /container/state/nfx/argus-reload.args
+owner = root:root
+mode = 0600
+text = watch
+text = --once
+text = --debounce
+text = 500ms
+text = --
+text = ${CONFIG_PATH%/}/${CONFIG_FILE}
+text = --
+text = nfx
+text = service
+text = restart
+text = 20-argus
+on-fail = warn
+
+[step.bootstrap_filesystem_dirs]
+op = create_folder
+path = ${CONFIG_PATH},${DATA_PATH}
+owner = ${ARGUS_USER}:${ARGUS_GROUP}
+mode = 755
+on-fail = exit
+
+[step.bootstrap_filesystem_logdirs]
+[if:${LOG_TYPE,,}=both]
+op = create_folder
+path = ${LOG_PATH}
+owner = ${ARGUS_USER}:${ARGUS_GROUP}
+mode = 755
+on-fail = exit
+
+[step.bootstrap_filesystem_logdirs_file]
+[if:${LOG_TYPE,,}=file]
+op = create_folder
+path = ${LOG_PATH}
+owner = ${ARGUS_USER}:${ARGUS_GROUP}
+mode = 755
+on-fail = exit
+
+[step.bootstrap_filesystem_touch_config]
+[if:file:${CONFIG_PATH}/${CONFIG_FILE}=missing]
+op = write_file
+file = ${CONFIG_PATH}/${CONFIG_FILE}
+owner = ${ARGUS_USER}:${ARGUS_GROUP}
+mode = 640
+text = service:
+on-fail = exit
+
+[step.bootstrap_filesystem_secrets]
+op = transform_var
+from = file
+vars = ADMIN_PASS,ADMIN_USER
+on-fail = exit
+
+[step.configure_application_log]
+[if:${SETUP_TYPE,,}=auto]
+op = yaml
+file = ${CONFIG_PATH}/${CONFIG_FILE}
+path = settings.log.level
+value = ${LOG_LEVEL}
+on-fail = exit
+
+[step.configure_application_timestamps]
+[if:${SETUP_TYPE,,}=auto]
+op = yaml
+file = ${CONFIG_PATH}/${CONFIG_FILE}
+path = settings.log.timestamps
+value = true
+type = bool
+on-fail = exit
+
+[step.configure_application_host]
+[if:${SETUP_TYPE,,}=auto]
+op = yaml
+file = ${CONFIG_PATH}/${CONFIG_FILE}
+path = settings.web.listen_host
+value = ${LISTEN_IP}
+on-fail = exit
+
+[step.configure_application_port]
+[if:${SETUP_TYPE,,}=auto]
+op = yaml
+file = ${CONFIG_PATH}/${CONFIG_FILE}
+path = settings.web.listen_port
+value = ${LISTEN_PORT}
+on-fail = exit
+
+[step.configure_application_prefix]
+[if:${SETUP_TYPE,,}=auto]
+op = yaml
+file = ${CONFIG_PATH}/${CONFIG_FILE}
+path = settings.web.route_prefix
+value = ${LISTEN_PREFIX}
+on-fail = exit
+
+[step.configure_application_user]
+[if:${SETUP_TYPE,,}=auto]
+op = yaml
+file = ${CONFIG_PATH}/${CONFIG_FILE}
+path = settings.web.basic_auth.username
+value = ${ADMIN_USER}
+on-fail = exit
+
+[step.configure_application_pass]
+[if:${SETUP_TYPE,,}=auto]
+op = yaml
+file = ${CONFIG_PATH}/${CONFIG_FILE}
+path = settings.web.basic_auth.password
+value = ${ADMIN_PASS}
+on-fail = exit
+
+[step.configure_application_permissions]
+[if:${SETUP_TYPE,,}=auto]
+op = exec
+command = chown ${ARGUS_USER}:${ARGUS_GROUP} ${CONFIG_PATH}/${CONFIG_FILE}
+on-fail = warn
+
+[step.configure_application_dbpath]
+[if:${SETUP_TYPE,,}=auto]
+op = env
+set = ARGUS_DB_PATH=${DATA_PATH}/${DATA_FILE}
+
+[step.configure_application_dbfile]
+[if:${SETUP_TYPE,,}=auto]
+op = yaml
+file = ${CONFIG_PATH}/${CONFIG_FILE}
+path = settings.data.database_file
+value = ${ARGUS_DB_PATH}
+on-fail = exit
+
+[step.configure_application_interval]
+[if:${SETUP_TYPE,,}=auto]
+[if:DEFAULT_SERVICE_CHECK_INTERVAL!=]
+op = yaml
+file = ${CONFIG_PATH}/${CONFIG_FILE}
+path = defaults.service.options.interval
+value = ${DEFAULT_SERVICE_CHECK_INTERVAL}
+on-fail = exit
+
+[step.configure_application_token]
+[if:${SETUP_TYPE,,}=auto]
+[if:DEFAULT_SERVICE_LATEST_VERSION_ACCESS_TOKEN!=]
+op = yaml
+file = ${CONFIG_PATH}/${CONFIG_FILE}
+path = defaults.service.latest_version.access_token
+value = ${DEFAULT_SERVICE_LATEST_VERSION_ACCESS_TOKEN}
+on-fail = exit
+
